@@ -609,6 +609,7 @@ namespace YARG.Gameplay
                         _vocalsCompressorLevelDb, settings.VocalsCompressorThreshold.Value);
                     text.AppendFormat("Gain reduction: {0:0.0} dB\n", _vocalsGainReductionDb);
                     text.AppendFormat("Vocals Volume setting: {0:0%}\n", settings.VocalsVolume.Value);
+                    text.AppendFormat("Floor: {0}%\n", settings.VocalsCompressorFloor.Value);
                     text.AppendFormat("Vocal stem volume sent: {0:0%}\n", _vocalsCompressorAppliedVolume);
 
                     GUILayout.Label(text.AsSpan().TrimEnd('\n').ToString());

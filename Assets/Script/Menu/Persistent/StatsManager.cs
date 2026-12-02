@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.UI;
+using YARG.Gameplay;
 using YARG.Player;
 using YARG.Settings;
 
@@ -23,8 +24,12 @@ namespace YARG.Menu.Persistent
             Time,
             Battery,
             ActivePlayers,
-            ActiveBots
+            ActiveBots,
+            MicLevel
         }
+
+        // The mic meter refreshes faster than the other stats so you can watch it follow your voice
+        private const float MIC_LEVEL_UPDATE_RATE = 0.1f;
 
         [SerializeField]
         private GameObject _fpsCounter;
@@ -92,6 +97,17 @@ namespace YARG.Menu.Persistent
 
         private float _nextUpdateTime;
 
+        // Mic level counter, cloned from the FPS counter at runtime so it shares its look and layout
+        private GameObject      _micCounter;
+        private Image           _micCircle;
+        private TextMeshProUGUI _micText;
+
+        private float _micPeakDbfs = float.NegativeInfinity;
+        private float _micLowestStemVolume = float.PositiveInfinity;
+        private bool  _micSeenLive;
+        private int   _micLastVersion;
+        private float _nextMicUpdateTime;
+
         protected override void SingletonAwake()
         {
             _screenRefreshRate = (float) Screen.currentResolution.refreshRateRatio.value;
@@ -107,8 +123,43 @@ namespace YARG.Menu.Persistent
                 Stat.Battery        => _battery,
                 Stat.ActivePlayers  => _activePlayerList.gameObject,
                 Stat.ActiveBots     => _activeBots,
+                Stat.MicLevel       => GetMicCounter(),
                 _                   => throw new Exception("Unreachable.")
             };
+        }
+
+        private GameObject GetMicCounter()
+        {
+            if (_micCounter != null)
+            {
+                return _micCounter;
+            }
+
+            var fpsRoot = _fpsCounter.transform;
+            _micCounter = Instantiate(_fpsCounter, fpsRoot.parent, false);
+            _micCounter.name = "MicLevelCounter";
+            _micCounter.SetActive(false);
+            _micCounter.transform.SetSiblingIndex(fpsRoot.GetSiblingIndex() + 1);
+
+            _micCircle = FindClonedComponent(_fpsCircle, fpsRoot, _micCounter.transform);
+            _micText = FindClonedComponent(_fpsText, fpsRoot, _micCounter.transform);
+            _micText.text = string.Empty;
+
+            return _micCounter;
+        }
+
+        /// <summary>Finds the clone of <paramref name="original"/> (a component under <paramref name="originalRoot"/>).</summary>
+        private static T FindClonedComponent<T>(T original, Transform originalRoot, Transform cloneRoot)
+            where T : Component
+        {
+            var path = string.Empty;
+            for (var t = original.transform; t != originalRoot && t != null; t = t.parent)
+            {
+                path = path.Length == 0 ? t.name : t.name + "/" + path;
+            }
+
+            var target = path.Length == 0 ? cloneRoot : cloneRoot.Find(path);
+            return target != null ? target.GetComponent<T>() : cloneRoot.GetComponentInChildren<T>(true);
         }
 
         public void SetShowing(Stat stat, bool active)
@@ -125,6 +176,8 @@ namespace YARG.Menu.Persistent
         {
             _frameTimes += Time.unscaledDeltaTime;
             _frameCount ++;
+
+            UpdateMicLevel();
 
             // Wait for next update period
             if (Time.unscaledTime < _nextUpdateTime)
@@ -170,6 +223,73 @@ namespace YARG.Menu.Persistent
 
             // Display the FPS
             _fpsText.SetTextFormat("<b>FPS:</b> {0:N1}", fps);
+        }
+
+        private void UpdateMicLevel()
+        {
+            if (_micCounter == null || !_micCounter.activeSelf)
+            {
+                return;
+            }
+
+            // Hold the peak between refreshes; with a 0.1s refresh this reads like an OBS meter's peak hold
+            if (VocalsCompressorMeter.Version != _micLastVersion)
+            {
+                _micLastVersion = VocalsCompressorMeter.Version;
+                if (VocalsCompressorMeter.HasLiveMic)
+                {
+                    _micSeenLive = true;
+                    _micPeakDbfs = Mathf.Max(_micPeakDbfs, VocalsCompressorMeter.LevelDbfs);
+                    if (VocalsCompressorMeter.VocalStemVolume is { } stemVolume)
+                    {
+                        // Lowest point in the window, so short ducks still show up
+                        _micLowestStemVolume = Mathf.Min(_micLowestStemVolume, stemVolume);
+                    }
+                }
+            }
+
+            if (Time.unscaledTime < _nextMicUpdateTime)
+            {
+                return;
+            }
+
+            // No new frames (e.g. paused) while a mic is still live: keep showing the last reading
+            if (!_micSeenLive && VocalsCompressorMeter.HasLiveMic)
+            {
+                return;
+            }
+
+            _nextMicUpdateTime = Time.unscaledTime + MIC_LEVEL_UPDATE_RATE;
+
+            var settings = SettingsManager.Settings;
+            if (!_micSeenLive)
+            {
+                _micCircle.color = _red;
+                _micText.SetText("<b>Mic:</b> --");
+            }
+            else
+            {
+                float threshold = settings.VocalsCompressorThreshold.Value;
+                _micCircle.color = _micPeakDbfs > threshold ? _green : _yellow;
+
+                if (float.IsNegativeInfinity(_micPeakDbfs))
+                {
+                    _micText.SetText("<b>Mic:</b> -inf dB");
+                }
+                else if (!float.IsPositiveInfinity(_micLowestStemVolume))
+                {
+                    _micText.SetTextFormat("<b>Mic:</b> {0:0.0} dB <b>Vocals:</b> {1:0%}",
+                        _micPeakDbfs, _micLowestStemVolume);
+                }
+                else
+                {
+                    _micText.SetTextFormat("<b>Mic:</b> {0:0.0} dB", _micPeakDbfs);
+                }
+            }
+
+            _micPeakDbfs = float.NegativeInfinity;
+            _micLowestStemVolume = float.PositiveInfinity;
+            _micSeenLive = false;
         }
 
         private void UpdateMemoryStats()

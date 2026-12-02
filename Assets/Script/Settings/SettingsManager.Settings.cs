@@ -556,6 +556,13 @@ namespace YARG.Settings
             public IntSetting VocalsCompressorRelease    { get; } = new(500, 1, 3000);
             public IntSetting VocalsCompressorOutputGain { get; } = new(0, -32, 32);
 
+            // Lowest volume (percent) the compressor may duck the vocal stem to; 0 = no floor
+            public IntSetting VocalsCompressorFloor      { get; } = new(0, 0, 100);
+
+            // Status bar readout of the mic level (dBFS) and compressor gain reduction, so the threshold
+            // can be tuned in builds without the debug panel
+            public ToggleSetting MicLevelStats { get; } = new(false, MicLevelCounterCallback);
+
             public VolumeSetting SongVolume { get; } =
                 new(1f, v => GlobalAudioHandler.SetVolumeSetting(SongStem.Song, v));
 
@@ -1142,6 +1149,11 @@ namespace YARG.Settings
             private static void VSyncCallback(bool value)
             {
                 QualitySettings.vSyncCount = value ? 1 : 0;
+            }
+
+            private static void MicLevelCounterCallback(bool value)
+            {
+                StatsManager.Instance?.SetShowing(StatsManager.Stat.MicLevel, value);
             }
 
             private static void FpsCounterCallback(bool value)

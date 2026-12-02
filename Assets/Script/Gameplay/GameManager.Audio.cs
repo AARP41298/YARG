@@ -136,19 +136,9 @@ namespace YARG.Gameplay
         private void UpdateVocalsCompressor()
         {
             var settings = SettingsManager.Settings;
-            if (!settings.VocalsCompressor.Value || !_stemStates.ContainsKey(SongStem.Vocals))
-            {
-                if (_vocalsCompressorAppliedVolume >= 0)
-                {
-                    // Turned off mid-song: back to the plain vocals volume
-                    _vocalsGainReductionDb = 0;
-                    _vocalsCompressorAppliedVolume = -1;
-                    GlobalAudioHandler.SetVolumeSetting(SongStem.Vocals, settings.VocalsVolume.Value);
-                }
-                return;
-            }
 
-            // Sidechain level: the loudest singer
+            // Sidechain level: the loudest singer. Measured even with the compressor off so the
+            // status bar mic meter can be used to pick a threshold before turning it on.
             double level = double.NegativeInfinity;
             int micCount = 0;
             foreach (var player in _players)
@@ -162,6 +152,20 @@ namespace YARG.Gameplay
 
             _vocalsCompressorLevelDb = level;
             _vocalsCompressorMicCount = micCount;
+
+            if (!settings.VocalsCompressor.Value || !_stemStates.ContainsKey(SongStem.Vocals))
+            {
+                if (_vocalsCompressorAppliedVolume >= 0)
+                {
+                    // Turned off mid-song: back to the plain vocals volume
+                    _vocalsGainReductionDb = 0;
+                    _vocalsCompressorAppliedVolume = -1;
+                    GlobalAudioHandler.SetVolumeSetting(SongStem.Vocals, settings.VocalsVolume.Value);
+                }
+
+                VocalsCompressorMeter.Publish(micCount, level, null);
+                return;
+            }
 
             double threshold = settings.VocalsCompressorThreshold.Value;
             double ratio = Math.Max(1, settings.VocalsCompressorRatio.Value);
@@ -179,11 +183,17 @@ namespace YARG.Gameplay
             double gainDb = settings.VocalsCompressorOutputGain.Value - _vocalsGainReductionDb;
             double volume = Math.Clamp(settings.VocalsVolume.Value * Math.Pow(10, gainDb / 20), 0, 1);
 
+            // Floor: never duck below this volume, but never raise the stem above the plain Vocals Volume either
+            double floor = Math.Min(settings.VocalsCompressorFloor.Value / 100.0, settings.VocalsVolume.Value);
+            volume = Math.Max(volume, floor);
+
             if (Math.Abs(volume - _vocalsCompressorAppliedVolume) >= VOCALS_COMPRESSOR_EPSILON)
             {
                 _vocalsCompressorAppliedVolume = volume;
                 GlobalAudioHandler.SetVolumeSetting(SongStem.Vocals, volume);
             }
+
+            VocalsCompressorMeter.Publish(micCount, level, _vocalsCompressorAppliedVolume);
         }
 
         public void ChangeStarPowerStatus(bool active)

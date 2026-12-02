@@ -2633,6 +2633,16 @@
                 "PauseName": "Vocals Compressor",
                 "Description": "Turns the song's vocal track down while you sing and brings it back when you stop, like a compressor in OBS with your microphone as the ducking source. Works on top of Vocals Volume. Only does something if the song has a separate vocal track and someone is playing vocals with a microphone."
             },
+            "MicLevelStats": {
+                "Name": "Show Mic Level Counter",
+                "PauseName": "Mic Level Counter",
+                "Description": "Shows your microphone level in dBFS on the Status Bar, next to the FPS counter, plus the volume the Vocals Compressor is sending to the song's vocal track. The dot is green while you're above the compressor threshold, yellow below it, and red with no live mic. Use it to pick a threshold."
+            },
+            "VocalsCompressorFloor": {
+                "Name": "Floor (%)",
+                "PauseName": "Compressor Floor",
+                "Description": "The lowest volume the vocal track can be turned down to, no matter how loud you sing. 0 means no limit. It never raises the vocal track above Vocals Volume."
+            },
             "VocalsCompressorRatio": {
                 "Name": "Ratio",
                 "PauseName": "Compressor Ratio",

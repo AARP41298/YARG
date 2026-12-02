@@ -20,6 +20,8 @@ namespace YARG.Gameplay.HUD
             nameof(SettingsManager.Settings.VocalsCompressorAttack),
             nameof(SettingsManager.Settings.VocalsCompressorRelease),
             nameof(SettingsManager.Settings.VocalsCompressorOutputGain),
+            nameof(SettingsManager.Settings.VocalsCompressorFloor),
+            nameof(SettingsManager.Settings.MicLevelStats),
             nameof(SettingsManager.Settings.SongVolume),
             nameof(SettingsManager.Settings.CrowdVolume),
             nameof(SettingsManager.Settings.SfxVolume),

@@ -251,6 +251,8 @@ namespace YARG.Gameplay
         {
             YargLogger.LogInfo("Exiting song");
 
+            VocalsCompressorMeter.Clear();
+
             // Unsubscribe from other events
             SettingsManager.Settings.NoFail.OnChange -= OnNoFailModeChanged;
             EngineManager.OnSongFailed -= OnSongFailed;
